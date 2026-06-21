@@ -1,0 +1,141 @@
+@startuml
+title E-commerce App — Checkout, Payment and Delivery Sequence Diagram
+
+autonumber
+
+actor "Client" as Client
+actor "Warehouse Employee" as WarehouseEmployee
+
+participant "Frontend" as Frontend
+participant "Order Service" as OrderService
+participant "Cart Service" as CartService
+participant "Catalog Service" as CatalogService
+participant "Inventory Service" as InventoryService
+participant "Payment Service" as PaymentService
+participant "Payment Provider" as PaymentProvider
+participant "Warehouse Service" as WarehouseService
+participant "Delivery Service" as DeliveryService
+participant "Email Service" as EmailService
+
+' =====================================================
+' 1. Оформление заказа
+' =====================================================
+
+Client -> Frontend: clickCheckout(cartId, deliveryAddressId)
+Frontend -> OrderService: createOrder(customerId, cartId, deliveryAddressId)
+
+OrderService -> CartService: getCart(cartId, customerId)
+CartService --> OrderService: cartItems(productId, quantity)
+
+OrderService -> CatalogService: getActualProductData(productIds)
+CatalogService --> OrderService: products(productId, name, price, status)
+
+OrderService -> InventoryService: checkAvailability(items)
+InventoryService --> OrderService: availabilityResult
+
+alt товары доступны
+
+    OrderService -> OrderService: calculateTotalAmount(cartItems, products)
+    OrderService -> OrderService: createOrderRecord(customerId, deliveryAddressId, items, totalAmount)
+    OrderService -> InventoryService: reserveItems(orderId, items, ttlMinutes = 30)
+    InventoryService --> OrderService: reservationResult(reservationId, expiresAt)
+
+    alt резерв создан
+
+        OrderService -> OrderService: setStatus(orderId, awaiting_payment)
+        OrderService -> PaymentService: createPayment(orderId, customerId, amount, currency, returnUrl)
+        PaymentService -> PaymentProvider: createPayment(amount, currency, orderId, returnUrl, callbackUrl)
+        PaymentProvider --> PaymentService: paymentCreated(paymentId, paymentUrl)
+        PaymentService --> OrderService: paymentCreated(paymentId, paymentUrl)
+
+        OrderService -> EmailService: sendEmail(customerId, orderId, template = order_created)
+        OrderService --> Frontend: orderCreated(orderId, status, paymentUrl, reservationExpiresAt)
+        Frontend --> Client: showPaymentPage(paymentUrl)
+
+    else резерв не создан
+
+        OrderService -> OrderService: setStatus(orderId, canceled)
+        OrderService --> Frontend: reservationError(orderId)
+        Frontend --> Client: showReservationError()
+
+    end
+
+else товары недоступны
+
+    OrderService --> Frontend: availabilityError(unavailableItems)
+    Frontend --> Client: showAvailabilityError(unavailableItems)
+
+end
+
+' =====================================================
+' 2. Оплата заказа
+' =====================================================
+
+Client -> PaymentProvider: payByCard(paymentUrl)
+PaymentProvider -> PaymentService: paymentCallback(paymentId, status, paidAt, signature)
+
+PaymentService -> OrderService: confirmPayment(orderId, paymentId, amount)
+
+alt оплата успешна
+
+    OrderService -> OrderService: setStatus(orderId, paid)
+    OrderService -> InventoryService: confirmReservation(reservationId)
+    OrderService -> WarehouseService: sendOrderForAssembly(orderId, items, deliveryAddressId)
+    OrderService -> EmailService: sendEmail(customerId, orderId, template = payment_confirmed)
+    OrderService --> PaymentService: paymentAccepted(orderId)
+
+else оплата неуспешна
+
+    PaymentService -> OrderService: paymentFailed(orderId, paymentId, reason)
+    OrderService -> OrderService: keepStatus(orderId, awaiting_payment)
+    OrderService --> PaymentService: paymentFailureAccepted(orderId)
+
+end
+
+' =====================================================
+' 3. Истечение резерва до оплаты
+' =====================================================
+
+opt резерв истек до успешной оплаты
+
+    InventoryService -> OrderService: reservationExpired(orderId, reservationId)
+    OrderService -> InventoryService: releaseReservation(reservationId)
+    OrderService -> OrderService: setStatus(orderId, canceled)
+    OrderService -> EmailService: sendEmail(customerId, orderId, template = order_canceled)
+
+end
+
+' =====================================================
+' 4. Складская сборка
+' =====================================================
+
+WarehouseEmployee -> WarehouseService: startAssembly(orderId)
+WarehouseService -> OrderService: updateOrderStatus(orderId, assembling)
+OrderService -> OrderService: setStatus(orderId, assembling)
+OrderService -> EmailService: sendEmail(customerId, orderId, template = order_assembling)
+
+WarehouseEmployee -> WarehouseService: finishAssembly(orderId)
+WarehouseService -> OrderService: updateOrderStatus(orderId, ready_for_delivery)
+OrderService -> OrderService: setStatus(orderId, ready_for_delivery)
+OrderService -> EmailService: sendEmail(customerId, orderId, template = ready_for_delivery)
+
+' =====================================================
+' 5. Передача заказа в доставку
+' =====================================================
+
+OrderService -> DeliveryService: createDeliveryRequest(orderId, deliveryAddressId, customerId, items)
+DeliveryService --> OrderService: deliveryRequestResult(deliveryRequestId, status)
+
+alt заявка на доставку создана
+
+    OrderService -> OrderService: setStatus(orderId, shipped)
+    OrderService -> EmailService: sendEmail(customerId, orderId, template = order_shipped)
+
+else ошибка создания заявки
+
+    OrderService -> OrderService: keepStatus(orderId, ready_for_delivery)
+    OrderService -> WarehouseService: notifyManualProcessing(orderId, reason)
+
+end
+
+@enduml

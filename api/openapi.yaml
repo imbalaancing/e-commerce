@@ -1,0 +1,1387 @@
+openapi: 3.0.3
+
+info:
+  title: E-commerce App API
+  version: 1.0.0
+  description: Full API contract for MVP e-commerce application.
+
+servers:
+  - url: https://api.example.com
+    description: Production server
+
+tags:
+  - name: Catalog
+    description: Product catalog operations
+  - name: Cart
+    description: Customer cart operations
+  - name: Orders
+    description: Order checkout operations
+  - name: Payments
+    description: Payment provider callbacks
+  - name: Warehouse
+    description: Warehouse order assembly operations
+  - name: Delivery
+    description: Delivery request operations
+  - name: Admin
+    description: Admin product management operations
+
+paths:
+  /products:
+    get:
+      tags:
+        - Catalog
+      summary: Get product list
+      description: Returns a paginated list of products for the catalog.
+      parameters:
+        - name: categoryId
+          in: query
+          required: false
+          schema:
+            type: integer
+          description: Filter products by category.
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Search products by name.
+        - name: availabilityStatus
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AvailabilityStatus"
+          description: Filter products by availability status.
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+          description: Page number.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+          description: Number of items per page.
+      responses:
+        "200":
+          description: Product list returned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /products/{productId}:
+    get:
+      tags:
+        - Catalog
+      summary: Get product details
+      description: Returns detailed information about a product.
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Product identifier.
+      responses:
+        "200":
+          description: Product details returned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductDetailsResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /cart:
+    get:
+      tags:
+        - Cart
+      summary: Get customer cart
+      description: Returns current customer cart with enriched product data for UI display.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Cart returned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /cart/items:
+    post:
+      tags:
+        - Cart
+      summary: Add item to cart
+      description: Adds a product to the customer's cart. This operation does not reserve the product.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddCartItemRequest"
+      responses:
+        "201":
+          description: Product added to cart successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartItemOperationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /cart/items/{cartItemId}:
+    patch:
+      tags:
+        - Cart
+      summary: Update cart item quantity
+      description: Updates quantity of a product in the customer's cart.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: cartItemId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Cart item identifier.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCartItemRequest"
+      responses:
+        "200":
+          description: Cart item updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartItemOperationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+    delete:
+      tags:
+        - Cart
+      summary: Delete cart item
+      description: Removes a product from the customer's cart.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: cartItemId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Cart item identifier.
+      responses:
+        "204":
+          description: Cart item deleted successfully.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /orders:
+    post:
+      tags:
+        - Orders
+      summary: Create order from cart
+      description: Creates an order from the customer's cart, reserves items for 30 minutes and creates a payment.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+      responses:
+        "201":
+          description: Order created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateOrderResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /orders/{orderId}:
+    get:
+      tags:
+        - Orders
+      summary: Get order details
+      description: Returns information about a customer order.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Order identifier.
+      responses:
+        "200":
+          description: Order details returned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetailsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /orders/{orderId}/cancel:
+    post:
+      tags:
+        - Orders
+      summary: Cancel unpaid order
+      description: Cancels an unpaid order and releases reservation.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Order identifier.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelOrderRequest"
+      responses:
+        "200":
+          description: Order canceled successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderStatusResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /payments/callback:
+    post:
+      tags:
+        - Payments
+      summary: Receive payment callback
+      description: Receives payment result from the payment provider.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentCallbackRequest"
+      responses:
+        "200":
+          description: Callback accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentCallbackResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Invalid callback signature.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /warehouse/orders:
+    get:
+      tags:
+        - Warehouse
+      summary: Get warehouse orders
+      description: Returns orders available for warehouse processing.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - paid
+              - assembling
+              - ready_for_delivery
+          description: Filter warehouse orders by status.
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+          description: Page number.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+          description: Number of orders per page.
+      responses:
+        "200":
+          description: Warehouse orders returned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseOrderListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /warehouse/orders/{orderId}/assembly/start:
+    post:
+      tags:
+        - Warehouse
+      summary: Start order assembly
+      description: Starts warehouse assembly for a paid order.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Order identifier.
+      responses:
+        "200":
+          description: Order assembly started successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderStatusResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /warehouse/orders/{orderId}/assembly/finish:
+    post:
+      tags:
+        - Warehouse
+      summary: Finish order assembly
+      description: Finishes warehouse assembly and moves order to ready for delivery status.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Order identifier.
+      responses:
+        "200":
+          description: Order assembly finished successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderStatusResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /orders/{orderId}/delivery-request:
+    post:
+      tags:
+        - Delivery
+      summary: Create delivery request
+      description: Creates a delivery request for an order in ready_for_delivery status.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Order identifier.
+      responses:
+        "201":
+          description: Delivery request created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateDeliveryRequestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+
+  /admin/products:
+    get:
+      tags:
+        - Admin
+      summary: Get admin product list
+      description: Returns product list for admin panel.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: categoryId
+          in: query
+          required: false
+          schema:
+            type: integer
+          description: Filter products by category.
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ProductStatus"
+          description: Filter products by product status.
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Search products by name.
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+          description: Page number.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+          description: Number of items per page.
+      responses:
+        "200":
+          description: Admin product list returned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminProductListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+    post:
+      tags:
+        - Admin
+      summary: Create product
+      description: Creates a new product card.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductRequest"
+      responses:
+        "201":
+          description: Product created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductOperationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/products/{productId}:
+    patch:
+      tags:
+        - Admin
+      summary: Update product
+      description: Updates an existing product card.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Product identifier.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProductRequest"
+      responses:
+        "200":
+          description: Product updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductOperationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/products/{productId}/deactivate:
+    post:
+      tags:
+        - Admin
+      summary: Deactivate product
+      description: Deactivates a product without physical deletion.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Product identifier.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeactivateProductRequest"
+      responses:
+        "200":
+          description: Product deactivated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductOperationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequest:
+      description: Invalid request.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+    Unauthorized:
+      description: User is not authorized.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+    Forbidden:
+      description: User does not have permission to perform this operation.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+    Conflict:
+      description: Operation conflicts with the current resource state.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+    UnprocessableEntity:
+      description: Request is valid but cannot be processed due to business rules.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+    BadGateway:
+      description: External service error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    AvailabilityStatus:
+      type: string
+      enum:
+        - in_stock
+        - out_of_stock
+      example: in_stock
+
+    ProductStatus:
+      type: string
+      enum:
+        - active
+        - inactive
+        - out_of_stock
+      example: active
+
+    OrderStatus:
+      type: string
+      enum:
+        - awaiting_payment
+        - paid
+        - assembling
+        - ready_for_delivery
+        - shipped
+        - delivered
+        - canceled
+      example: awaiting_payment
+
+    PaymentStatus:
+      type: string
+      enum:
+        - created
+        - pending
+        - paid
+        - failed
+        - canceled
+      example: paid
+
+    DeliveryStatus:
+      type: string
+      enum:
+        - created
+        - shipped
+        - delivered
+        - failed
+      example: shipped
+
+    ProductListResponse:
+      type: object
+      required:
+        - items
+        - page
+        - limit
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductListItem"
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 150
+
+    ProductListItem:
+      type: object
+      required:
+        - id
+        - name
+        - price
+        - currency
+        - availabilityStatus
+      properties:
+        id:
+          type: integer
+          example: 101
+        name:
+          type: string
+          example: iPhone 15
+        price:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        currency:
+          type: string
+          example: RUB
+        imageUrl:
+          type: string
+          format: uri
+          example: https://example.com/iphone15.jpg
+        availabilityStatus:
+          $ref: "#/components/schemas/AvailabilityStatus"
+
+    ProductDetailsResponse:
+      type: object
+      required:
+        - id
+        - name
+        - price
+        - currency
+        - availabilityStatus
+      properties:
+        id:
+          type: integer
+          example: 101
+        name:
+          type: string
+          example: iPhone 15
+        description:
+          type: string
+          example: Смартфон Apple iPhone 15
+        brand:
+          type: string
+          example: Apple
+        model:
+          type: string
+          example: iPhone 15
+        price:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        currency:
+          type: string
+          example: RUB
+        imageUrl:
+          type: string
+          format: uri
+          example: https://example.com/iphone15.jpg
+        availabilityStatus:
+          $ref: "#/components/schemas/AvailabilityStatus"
+
+    CartResponse:
+      type: object
+      required:
+        - cartId
+        - status
+        - items
+        - totalAmount
+        - currency
+      properties:
+        cartId:
+          type: integer
+          example: 501
+        status:
+          type: string
+          enum:
+            - active
+            - converted_to_order
+            - abandoned
+          example: active
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartItemDetails"
+        totalAmount:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        currency:
+          type: string
+          example: RUB
+
+    CartItemDetails:
+      type: object
+      required:
+        - cartItemId
+        - productId
+        - name
+        - price
+        - currency
+        - quantity
+        - itemTotal
+        - availabilityStatus
+      properties:
+        cartItemId:
+          type: integer
+          example: 1
+        productId:
+          type: integer
+          example: 101
+        name:
+          type: string
+          example: iPhone 15
+        price:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        currency:
+          type: string
+          example: RUB
+        quantity:
+          type: integer
+          minimum: 1
+          example: 1
+        itemTotal:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        availabilityStatus:
+          $ref: "#/components/schemas/AvailabilityStatus"
+
+    AddCartItemRequest:
+      type: object
+      required:
+        - productId
+        - quantity
+      properties:
+        productId:
+          type: integer
+          example: 101
+        quantity:
+          type: integer
+          minimum: 1
+          example: 1
+
+    UpdateCartItemRequest:
+      type: object
+      required:
+        - quantity
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+
+    CartItemOperationResponse:
+      type: object
+      required:
+        - cartItemId
+        - productId
+        - quantity
+      properties:
+        cartItemId:
+          type: integer
+          example: 1
+        productId:
+          type: integer
+          example: 101
+        quantity:
+          type: integer
+          minimum: 1
+          example: 1
+
+    CreateOrderRequest:
+      type: object
+      required:
+        - cartId
+        - deliveryAddressId
+      properties:
+        cartId:
+          type: integer
+          example: 501
+        deliveryAddressId:
+          type: integer
+          example: 301
+
+    CreateOrderResponse:
+      type: object
+      required:
+        - orderId
+        - status
+        - totalAmount
+        - currency
+        - reservationExpiresAt
+        - paymentUrl
+      properties:
+        orderId:
+          type: integer
+          example: 1001
+        status:
+          type: string
+          enum:
+            - awaiting_payment
+          example: awaiting_payment
+        totalAmount:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        currency:
+          type: string
+          example: RUB
+        reservationExpiresAt:
+          type: string
+          format: date-time
+          example: "2026-06-20T12:30:00Z"
+        paymentUrl:
+          type: string
+          format: uri
+          example: https://payment-provider.com/pay/abc123
+
+    OrderDetailsResponse:
+      type: object
+      required:
+        - orderId
+        - status
+        - totalAmount
+        - currency
+        - items
+      properties:
+        orderId:
+          type: integer
+          example: 1001
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        totalAmount:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        currency:
+          type: string
+          example: RUB
+        reservationExpiresAt:
+          type: string
+          format: date-time
+          example: "2026-06-20T12:30:00Z"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemResponse"
+
+    OrderItemResponse:
+      type: object
+      required:
+        - productId
+        - productName
+        - unitPrice
+        - quantity
+        - itemTotal
+      properties:
+        productId:
+          type: integer
+          example: 101
+        productName:
+          type: string
+          example: iPhone 15
+        unitPrice:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        quantity:
+          type: integer
+          minimum: 1
+          example: 1
+        itemTotal:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+
+    CancelOrderRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          example: customer_canceled
+
+    OrderStatusResponse:
+      type: object
+      required:
+        - orderId
+        - status
+      properties:
+        orderId:
+          type: integer
+          example: 1001
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+
+    PaymentCallbackRequest:
+      type: object
+      required:
+        - providerPaymentId
+        - status
+        - amount
+        - currency
+        - signature
+      properties:
+        providerPaymentId:
+          type: string
+          example: pay_abc123
+        status:
+          type: string
+          enum:
+            - paid
+            - failed
+            - canceled
+          example: paid
+        amount:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        currency:
+          type: string
+          example: RUB
+        paidAt:
+          type: string
+          format: date-time
+          example: "2026-06-20T12:05:00Z"
+        failureReason:
+          type: string
+          example: Payment was declined by issuer
+        signature:
+          type: string
+          example: secure-signature
+
+    PaymentCallbackResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - accepted
+          example: accepted
+
+    WarehouseOrderListResponse:
+      type: object
+      required:
+        - items
+        - page
+        - limit
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarehouseOrderListItem"
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 1
+
+    WarehouseOrderListItem:
+      type: object
+      required:
+        - orderId
+        - status
+        - createdAt
+        - items
+      properties:
+        orderId:
+          type: integer
+          example: 1001
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-06-20T12:00:00Z"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarehouseOrderItem"
+
+    WarehouseOrderItem:
+      type: object
+      required:
+        - productId
+        - productName
+        - quantity
+      properties:
+        productId:
+          type: integer
+          example: 101
+        productName:
+          type: string
+          example: iPhone 15
+        quantity:
+          type: integer
+          minimum: 1
+          example: 1
+
+    CreateDeliveryRequestResponse:
+      type: object
+      required:
+        - orderId
+        - status
+        - deliveryId
+        - providerDeliveryId
+      properties:
+        orderId:
+          type: integer
+          example: 1001
+        status:
+          type: string
+          enum:
+            - shipped
+          example: shipped
+        deliveryId:
+          type: integer
+          example: 701
+        providerDeliveryId:
+          type: string
+          example: del_abc123
+
+    AdminProductListResponse:
+      type: object
+      required:
+        - items
+        - page
+        - limit
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminProductListItem"
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 150
+
+    AdminProductListItem:
+      type: object
+      required:
+        - id
+        - name
+        - categoryId
+        - price
+        - status
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          example: 101
+        name:
+          type: string
+          example: iPhone 15
+        categoryId:
+          type: integer
+          example: 10
+        price:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        status:
+          $ref: "#/components/schemas/ProductStatus"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-06-20T10:00:00Z"
+
+    CreateProductRequest:
+      type: object
+      required:
+        - categoryId
+        - name
+        - price
+      properties:
+        categoryId:
+          type: integer
+          example: 10
+        name:
+          type: string
+          example: iPhone 15
+        description:
+          type: string
+          example: Смартфон Apple iPhone 15
+        brand:
+          type: string
+          example: Apple
+        model:
+          type: string
+          example: iPhone 15
+        price:
+          type: number
+          format: double
+          minimum: 0
+          example: 89990
+        imageUrl:
+          type: string
+          format: uri
+          example: https://example.com/iphone15.jpg
+
+    UpdateProductRequest:
+      type: object
+      properties:
+        categoryId:
+          type: integer
+          example: 10
+        name:
+          type: string
+          example: iPhone 15 128GB
+        description:
+          type: string
+          example: Смартфон Apple iPhone 15 128GB
+        brand:
+          type: string
+          example: Apple
+        model:
+          type: string
+          example: iPhone 15
+        price:
+          type: number
+          format: double
+          minimum: 0
+          example: 87990
+        imageUrl:
+          type: string
+          format: uri
+          example: https://example.com/iphone15-128.jpg
+        status:
+          $ref: "#/components/schemas/ProductStatus"
+
+    DeactivateProductRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          example: discontinued
+
+    ProductOperationResponse:
+      type: object
+      required:
+        - productId
+        - status
+      properties:
+        productId:
+          type: integer
+          example: 101
+        status:
+          $ref: "#/components/schemas/ProductStatus"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-06-20T11:00:00Z"
+
+    ErrorResponse:
+      type: object
+      required:
+        - errorCode
+        - message
+      properties:
+        errorCode:
+          type: string
+          example: PRODUCT_NOT_FOUND
+        message:
+          type: string
+          example: Товар не найден
+        details:
+          type: object
+          additionalProperties: true
+          example:
+            productId: 101
